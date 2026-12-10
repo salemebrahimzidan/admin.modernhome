@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Banknote, Boxes, Check, ClipboardList, Eye, Package, Settings, Trash2, TriangleAlert, Truck, X, type LucideIcon } from 'lucide-react'
+import { passwordConfirmError, useAuth } from '../auth'
 import { ActionIcon, ConfirmPopup, Skeleton, TableSkeleton } from '../components/ui'
-import { errorText, money, orderStatusLabel, whenEnglish } from '../lib/text'
+import { errorText, money, orderStatusLabel, paymentPaidLabel, whenEnglish } from '../lib/text'
 import { fetchProducts, type AdminProduct } from '../services/catalog'
-import { deleteOrder, fetchOrders, setOrderPaid, type AdminOrder } from '../services/orders'
+import { deleteOrder, fetchOrders, type AdminOrder } from '../services/orders'
 
 const LOW_STOCK = 5
 
@@ -337,19 +338,44 @@ function OrdersTable({
   scroll?: boolean
   onDeleted?: () => void
 }) {
+  const { session, signIn } = useAuth()
   const [pending, setPending] = useState<AdminOrder | null>(null)
+  const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
-  const [payingId, setPayingId] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState('')
-  const [paymentError, setPaymentError] = useState('')
+  const [deletedNotice, setDeletedNotice] = useState('')
+
+  function closeDelete() {
+    if (busy) return
+    setPending(null)
+    setPassword('')
+    setDeleteError('')
+  }
 
   async function remove() {
     if (!pending || busy) return
+    const email = session?.user.email
+    if (!password.trim()) {
+      setDeleteError('أدخل كلمة المرور.')
+      return
+    }
+    if (!email) {
+      setDeleteError('لا يمكن تأكيد الحساب.')
+      return
+    }
     setBusy(true)
     setDeleteError('')
+    const authError = await signIn(email, password)
+    if (authError) {
+      setDeleteError(passwordConfirmError(authError))
+      setBusy(false)
+      return
+    }
     try {
       await deleteOrder(pending.id)
       setPending(null)
+      setPassword('')
+      setDeletedNotice('تم حذف الطلب بنجاح.')
       onDeleted?.()
     } catch (cause) {
       setDeleteError(errorText(cause))
@@ -358,25 +384,17 @@ function OrdersTable({
     }
   }
 
-  async function markPaid(order: AdminOrder, paid: boolean) {
-    if (payingId || busy) return
-    if ((order.paymentStatus === 'paid') === paid) return
-    setPayingId(order.id)
-    setPaymentError('')
-    try {
-      await setOrderPaid(order.id, paid)
-      onDeleted?.()
-    } catch (cause) {
-      setPaymentError(errorText(cause))
-    } finally {
-      setPayingId(null)
-    }
+  if (orders.length === 0) {
+    return (
+      <>
+        {deletedNotice ? <p className="px-4 py-3 text-sm text-[#0f766e]">{deletedNotice}</p> : null}
+        <p className="px-4 py-6 text-sm text-[#667085]">لا توجد طلبات.</p>
+      </>
+    )
   }
-
-  if (orders.length === 0) return <p className="px-4 py-6 text-sm text-[#667085]">لا توجد طلبات.</p>
   return (
     <>
-      {paymentError ? <p className="px-4 pt-3 text-sm text-[#b42318]">{paymentError}</p> : null}
+      {deletedNotice ? <p className="px-4 py-3 text-sm text-[#0f766e]">{deletedNotice}</p> : null}
       <div className={scroll ? 'max-h-80 overflow-auto' : 'overflow-x-auto'}>
         <table className="w-full min-w-[720px] border-collapse text-sm">
           <thead className={scroll ? 'sticky top-0 z-10' : undefined}>
@@ -409,34 +427,15 @@ function OrdersTable({
                   </span>
                 </td>
                 <td className="px-4 py-3">
-                  <div className="inline-flex rounded-full border border-[#e7ebf0] bg-white p-0.5">
-                    <button
-                      type="button"
-                      disabled={payingId === order.id || order.paymentStatus !== 'paid'}
-                      aria-pressed={order.paymentStatus !== 'paid'}
-                      className={`rounded-full px-2.5 py-1 text-xs ${
-                        order.paymentStatus === 'paid'
-                          ? 'text-[#667085] hover:bg-[#f8fafc]'
-                          : 'bg-[#fff6e8] font-medium text-[#b54708]'
-                      }`}
-                      onClick={() => void markPaid(order, false)}
-                    >
-                      غير مدفوع
-                    </button>
-                    <button
-                      type="button"
-                      disabled={payingId === order.id || order.paymentStatus === 'paid'}
-                      aria-pressed={order.paymentStatus === 'paid'}
-                      className={`rounded-full px-2.5 py-1 text-xs ${
-                        order.paymentStatus === 'paid'
-                          ? 'bg-[#e7f6f3] font-medium text-[#0f766e]'
-                          : 'text-[#667085] hover:bg-[#f8fafc]'
-                      }`}
-                      onClick={() => void markPaid(order, true)}
-                    >
-                      مدفوع
-                    </button>
-                  </div>
+                  <span
+                    className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
+                      order.paymentStatus === 'paid'
+                        ? 'bg-[#e7f6f3] text-[#0f766e]'
+                        : 'bg-[#fff6e8] text-[#b54708]'
+                    }`}
+                  >
+                    {paymentPaidLabel(order.paymentStatus)}
+                  </span>
                 </td>
                 <td className="px-4 py-3 font-medium text-[#121826]">{money(order.total)}</td>
                 <td className="whitespace-nowrap px-4 py-3" dir="ltr">
@@ -450,6 +449,7 @@ function OrdersTable({
                     disabled={busy}
                     onClick={() => {
                       setDeleteError('')
+                      setPassword('')
                       setPending(order)
                     }}
                   >
@@ -465,17 +465,15 @@ function OrdersTable({
       {pending ? (
         <ConfirmPopup
           title="حذف الطلب"
-          message={`هل تريد حذف الطلب «${pending.reference}»؟ لا يمكن التراجع عن الحذف.`}
+          message={`أدخل كلمة المرور لحذف الطلب «${pending.reference}». لا يمكن التراجع عن الحذف.`}
           confirmLabel="تأكيد الحذف"
           tone="danger"
           busy={busy}
           error={deleteError}
+          password={password}
+          onPasswordChange={setPassword}
           onConfirm={() => void remove()}
-          onCancel={() => {
-            if (busy) return
-            setPending(null)
-            setDeleteError('')
-          }}
+          onCancel={closeDelete}
         />
       ) : null}
     </>

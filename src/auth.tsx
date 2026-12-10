@@ -96,6 +96,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
+export function passwordConfirmError(_message: string): string {
+  return 'كلمة المرور غير صحيحة.'
+}
+
 export function useAuth(): AuthValue {
   const value = useContext(AuthContext)
   if (!value) throw new Error('useAuth must be used within AuthProvider')
