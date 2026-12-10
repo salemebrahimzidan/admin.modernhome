@@ -162,6 +162,9 @@ function orderDeleteError(error: { message: string; code?: string }): Error {
   if (message.includes('ORDER_NOT_FOUND')) {
     return new Error('الطلب غير موجود.')
   }
+  if (message.includes('ORDER_HISTORY_LOCKED') || message.includes('ORDER_ITEM_LOCKED')) {
+    return new Error('تعذر حذف الطلب لأن سجل الحالة مقفل في قاعدة البيانات.')
+  }
   if (error.code === 'PGRST202' || message.includes('admin_delete_order')) {
     return new Error('حذف الطلبات غير مفعّل في قاعدة البيانات بعد.')
   }

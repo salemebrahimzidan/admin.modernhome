@@ -1,4 +1,4 @@
-import { Check, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown, Eye, EyeOff } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -354,6 +354,8 @@ export function ConfirmPopup({
   tone = 'primary',
   busy,
   error,
+  password,
+  onPasswordChange,
   onConfirm,
   onCancel,
 }: {
@@ -363,21 +365,58 @@ export function ConfirmPopup({
   tone?: 'primary' | 'danger'
   busy: boolean
   error: string
+  password?: string
+  onPasswordChange?: (value: string) => void
   onConfirm: () => void
   onCancel: () => void
 }) {
+  const [showPassword, setShowPassword] = useState(false)
   return (
     <Popup title={title} busy={busy} onCancel={onCancel}>
-      <p className="mt-2 text-sm leading-6 text-[#667085]">{message}</p>
-      {error ? <p className="mt-3 text-sm text-[#b42318]">{error}</p> : null}
-      <div className="mt-5 flex flex-wrap gap-2">
-        <Button tone="ghost" disabled={busy} onClick={onCancel}>
-          إلغاء
-        </Button>
-        <Button tone={tone} disabled={busy} onClick={onConfirm}>
-          {busy ? 'جارٍ الحفظ...' : confirmLabel}
-        </Button>
-      </div>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (!busy) onConfirm()
+        }}
+      >
+        <p className="mt-2 text-sm leading-6 text-[#667085]">{message}</p>
+        {onPasswordChange ? (
+          <label className="mt-4 block text-xs text-[#667085]">
+            كلمة المرور
+            <span className="relative mt-1.5 block">
+              <TextInput
+                className="pr-10"
+                dir="ltr"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                autoFocus
+                value={password ?? ''}
+                disabled={busy}
+                onChange={(event) => onPasswordChange(event.target.value)}
+              />
+              <button
+                type="button"
+                className="absolute inset-y-0 right-1 grid w-9 place-items-center rounded-lg text-[#667085] hover:text-[#121826] disabled:opacity-40"
+                aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                aria-pressed={showPassword}
+                disabled={busy}
+                onClick={() => setShowPassword((current) => !current)}
+              >
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </span>
+          </label>
+        ) : null}
+        {error ? <p className="mt-3 text-sm text-[#b42318]">{error}</p> : null}
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Button tone="ghost" disabled={busy} onClick={onCancel}>
+            إلغاء
+          </Button>
+          <Button tone={tone} type="submit" disabled={busy || (onPasswordChange ? !password?.trim() : false)}>
+            {busy ? 'جارٍ الحفظ...' : confirmLabel}
+          </Button>
+        </div>
+      </form>
     </Popup>
   )
 }

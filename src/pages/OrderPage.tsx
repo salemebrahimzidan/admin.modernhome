@@ -18,6 +18,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
+import { passwordConfirmError, useAuth } from '../auth'
 import { BlockSkeleton, ConfirmPopup, Notice, Popup, TextInput } from '../components/ui'
 import { errorText, money, nextOrderStatus, orderStatusLabel, paymentPaidLabel, whenEnglish } from '../lib/text'
 import { fetchProducts } from '../services/catalog'
@@ -45,6 +46,7 @@ const eventDetail: Record<string, string> = {
 export default function OrderPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { session, signIn } = useAuth()
   const [order, setOrder] = useState<AdminOrder | null | undefined>(undefined)
   const [images, setImages] = useState<Record<string, string>>({})
   const [message, setMessage] = useState('')
@@ -56,6 +58,9 @@ export default function OrderPage() {
   const [printPreview, setPrintPreview] = useState<'order' | 'invoice' | null>(null)
   const [preview, setPreview] = useState<{ src: string; name: string } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deletePassword, setDeletePassword] = useState('')
+  const [confirmPayment, setConfirmPayment] = useState(false)
+  const [paymentError, setPaymentError] = useState('')
 
   async function load() {
     const [orders, products] = await Promise.all([fetchOrders(), fetchProducts()])
@@ -125,13 +130,45 @@ export default function OrderPage() {
     }
   }
 
-  async function removeOrder() {
+  async function changePayment() {
     if (!order || busy) return
     setBusy(true)
+    setPaymentError('')
     setError('')
     try {
+      await setOrderPaid(order.id, true)
+      setConfirmPayment(false)
+      setNotice('تم تحديث حالة الدفع')
+      await load()
+    } catch (cause) {
+      setPaymentError(errorText(cause))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function removeOrder() {
+    if (!order || busy) return
+    const email = session?.user.email
+    if (!deletePassword.trim()) {
+      setError('أدخل كلمة المرور.')
+      return
+    }
+    if (!email) {
+      setError('لا يمكن تأكيد الحساب.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    const authError = await signIn(email, deletePassword)
+    if (authError) {
+      setError(passwordConfirmError(authError))
+      setBusy(false)
+      return
+    }
+    try {
       await deleteOrder(order.id)
-      navigate('/orders')
+      navigate('/orders', { state: { deleted: true } })
     } catch (cause) {
       setError(errorText(cause))
       setBusy(false)
@@ -236,6 +273,7 @@ export default function OrderPage() {
             className="inline-flex items-center gap-2 rounded-full border border-[#fecdd3] bg-[#fff1f2] px-4 py-2 text-sm text-[#b42318] shadow-sm hover:bg-[#ffe4e6] disabled:opacity-50"
             onClick={() => {
               setError('')
+              setDeletePassword('')
               setConfirmDelete(true)
             }}
           >
@@ -323,38 +361,19 @@ export default function OrderPage() {
               }
             />
           </dl>
-          <div className="no-print mt-4 grid grid-cols-2 gap-2">
+          {paid ? null : (
             <button
               type="button"
-              disabled={busy || !paid}
-              aria-pressed={!paid}
-              className={`inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-medium ${
-                paid
-                  ? 'border border-[#e7ebf0] bg-white text-[#344054] hover:bg-[#f8fafc]'
-                  : 'bg-[#fff7ed] text-[#b45309] ring-1 ring-[#fdba74]'
-              } ${busy ? 'opacity-60' : ''}`}
-              onClick={() => void run(() => setOrderPaid(order.id, false))}
+              disabled={busy}
+              className="no-print mt-4 inline-flex rounded-xl border border-[#e7ebf0] bg-white px-3 py-2 text-xs font-medium text-[#0f766e] hover:bg-[#f0fdfa] disabled:opacity-50"
+              onClick={() => {
+                setPaymentError('')
+                setConfirmPayment(true)
+              }}
             >
-              غير مدفوع
+              تغيير إلى مدفوع
             </button>
-            <button
-              type="button"
-              disabled={busy || paid}
-              aria-pressed={paid}
-              className={`inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-medium ${
-                paid
-                  ? 'bg-[#16a34a] text-white'
-                  : 'border border-[#e7ebf0] bg-white text-[#344054] hover:bg-[#f8fafc]'
-              } ${busy ? 'opacity-60' : ''}`}
-              onClick={() => void run(() => setOrderPaid(order.id, true))}
-            >
-              {paid ? <Check size={14} /> : null}
-              مدفوع
-            </button>
-          </div>
-          <div className="no-print mt-3">
-            <Notice error={error} message={notice} />
-          </div>
+          )}
         </div>
       </div>
       <div className="mt-4">
@@ -534,18 +553,36 @@ export default function OrderPage() {
           <img src={preview.src} alt="" className="mt-3 max-h-[70vh] w-full rounded-xl object-contain" />
         </Popup>
       ) : null}
+      {confirmPayment ? (
+        <ConfirmPopup
+          title="تغيير حالة الدفع"
+          message={`هل تريد تغيير حالة الدفع للطلب «${order.reference}» إلى مدفوع؟`}
+          confirmLabel="تأكيد التغيير"
+          busy={busy}
+          error={paymentError}
+          onConfirm={() => void changePayment()}
+          onCancel={() => {
+            if (busy) return
+            setConfirmPayment(false)
+            setPaymentError('')
+          }}
+        />
+      ) : null}
       {confirmDelete ? (
         <ConfirmPopup
           title="حذف الطلب"
-          message={`هل تريد حذف الطلب «${order.reference}»؟ لا يمكن التراجع عن الحذف.`}
+          message={`أدخل كلمة المرور لحذف الطلب «${order.reference}». لا يمكن التراجع عن الحذف.`}
           confirmLabel="تأكيد الحذف"
           tone="danger"
           busy={busy}
           error={error}
+          password={deletePassword}
+          onPasswordChange={setDeletePassword}
           onConfirm={() => void removeOrder()}
           onCancel={() => {
             if (busy) return
             setConfirmDelete(false)
+            setDeletePassword('')
             setError('')
           }}
         />
