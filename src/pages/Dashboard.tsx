@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Banknote, Boxes, Check, ClipboardList, Eye, Package, Settings, Trash2, TriangleAlert, Truck, X, type LucideIcon } from 'lucide-react'
 import { ActionIcon, ConfirmPopup, Skeleton, TableSkeleton } from '../components/ui'
-import { errorText, money, orderStatusLabel, paymentStatusLabel, whenEnglish } from '../lib/text'
+import { errorText, money, orderStatusLabel, whenEnglish } from '../lib/text'
 import { fetchProducts, type AdminProduct } from '../services/catalog'
-import { deleteOrder, fetchOrders, type AdminOrder } from '../services/orders'
+import { deleteOrder, fetchOrders, setOrderPaid, type AdminOrder } from '../services/orders'
 
 const LOW_STOCK = 5
 
@@ -74,8 +74,8 @@ export default function Dashboard() {
     {
       label: 'محصّل',
       value: money(paidTotal),
-      hint: `${awaiting.length} مدفوعات بانتظار الإجراء`,
-      to: '/payments',
+      hint: `${awaiting.length} طلبات غير مدفوعة`,
+      to: '/orders',
       icon: Banknote,
       iconClass: 'bg-[#ccfbf1] text-[#0f766e]',
       valueColor: 'text-[#0f766e]',
@@ -310,20 +310,13 @@ function StatusIcon({ status }: { status: string }) {
   return <Icon size={14} />
 }
 
-function pillTone(kind: 'order' | 'payment', value: string | null): string {
-  if (kind === 'order') {
-    if (value === 'pending') return 'bg-[#fff7ed] text-[#c2410c]'
-    if (value === 'confirmed') return 'bg-[#dbeafe] text-[#1d4ed8]'
-    if (value === 'preparing') return 'bg-[#ffedd5] text-[#ea580c]'
-    if (value === 'out_for_delivery') return 'bg-[#ede9fe] text-[#7c3aed]'
-    if (value === 'delivered') return 'bg-[#dcfce7] text-[#16a34a]'
-    if (value === 'cancelled') return 'bg-[#ffe4e6] text-[#e11d48]'
-  }
-  if (kind === 'payment' && value === 'paid') return 'bg-[#e7f6f3] text-[#0f766e]'
-  if (kind === 'payment' && (value === 'pending' || value === 'awaiting_verification')) {
-    return 'bg-[#fff6e8] text-[#b54708]'
-  }
-  if (value === 'rejected' || value === 'cancelled') return 'bg-[#f3f5f8] text-[#667085]'
+function orderTone(status: string): string {
+  if (status === 'pending') return 'bg-[#fff7ed] text-[#c2410c]'
+  if (status === 'confirmed') return 'bg-[#dbeafe] text-[#1d4ed8]'
+  if (status === 'preparing') return 'bg-[#ffedd5] text-[#ea580c]'
+  if (status === 'out_for_delivery') return 'bg-[#ede9fe] text-[#7c3aed]'
+  if (status === 'delivered') return 'bg-[#dcfce7] text-[#16a34a]'
+  if (status === 'cancelled') return 'bg-[#ffe4e6] text-[#e11d48]'
   return 'bg-[#eef2f6] text-[#344054]'
 }
 
@@ -346,7 +339,9 @@ function OrdersTable({
 }) {
   const [pending, setPending] = useState<AdminOrder | null>(null)
   const [busy, setBusy] = useState(false)
+  const [payingId, setPayingId] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState('')
+  const [paymentError, setPaymentError] = useState('')
 
   async function remove() {
     if (!pending || busy) return
@@ -363,9 +358,25 @@ function OrdersTable({
     }
   }
 
+  async function markPaid(order: AdminOrder, paid: boolean) {
+    if (payingId || busy) return
+    if ((order.paymentStatus === 'paid') === paid) return
+    setPayingId(order.id)
+    setPaymentError('')
+    try {
+      await setOrderPaid(order.id, paid)
+      onDeleted?.()
+    } catch (cause) {
+      setPaymentError(errorText(cause))
+    } finally {
+      setPayingId(null)
+    }
+  }
+
   if (orders.length === 0) return <p className="px-4 py-6 text-sm text-[#667085]">لا توجد طلبات.</p>
   return (
     <>
+      {paymentError ? <p className="px-4 pt-3 text-sm text-[#b42318]">{paymentError}</p> : null}
       <div className={scroll ? 'max-h-80 overflow-auto' : 'overflow-x-auto'}>
         <table className="w-full min-w-[720px] border-collapse text-sm">
           <thead className={scroll ? 'sticky top-0 z-10' : undefined}>
@@ -391,16 +402,41 @@ function OrdersTable({
                 </td>
                 <td className="px-4 py-3">
                   <span className="inline-flex items-center gap-2">
-                    <span className={`grid size-7 shrink-0 place-items-center rounded-full ${pillTone('order', order.status)}`}>
+                    <span className={`grid size-7 shrink-0 place-items-center rounded-full ${orderTone(order.status)}`}>
                       <StatusIcon status={order.status} />
                     </span>
                     <span className="text-sm text-[#344054]">{orderStatusLabel[order.status] ?? order.status}</span>
                   </span>
                 </td>
                 <td className="px-4 py-3">
-                  <span className={`inline-flex rounded-full px-2.5 py-1 text-xs ${pillTone('payment', order.paymentStatus)}`}>
-                    {order.paymentStatus ? paymentStatusLabel[order.paymentStatus] : '—'}
-                  </span>
+                  <div className="inline-flex rounded-full border border-[#e7ebf0] bg-white p-0.5">
+                    <button
+                      type="button"
+                      disabled={payingId === order.id || order.paymentStatus !== 'paid'}
+                      aria-pressed={order.paymentStatus !== 'paid'}
+                      className={`rounded-full px-2.5 py-1 text-xs ${
+                        order.paymentStatus === 'paid'
+                          ? 'text-[#667085] hover:bg-[#f8fafc]'
+                          : 'bg-[#fff6e8] font-medium text-[#b54708]'
+                      }`}
+                      onClick={() => void markPaid(order, false)}
+                    >
+                      غير مدفوع
+                    </button>
+                    <button
+                      type="button"
+                      disabled={payingId === order.id || order.paymentStatus === 'paid'}
+                      aria-pressed={order.paymentStatus === 'paid'}
+                      className={`rounded-full px-2.5 py-1 text-xs ${
+                        order.paymentStatus === 'paid'
+                          ? 'bg-[#e7f6f3] font-medium text-[#0f766e]'
+                          : 'text-[#667085] hover:bg-[#f8fafc]'
+                      }`}
+                      onClick={() => void markPaid(order, true)}
+                    >
+                      مدفوع
+                    </button>
+                  </div>
                 </td>
                 <td className="px-4 py-3 font-medium text-[#121826]">{money(order.total)}</td>
                 <td className="whitespace-nowrap px-4 py-3" dir="ltr">

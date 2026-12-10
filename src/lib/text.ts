@@ -110,12 +110,8 @@ export const orderStatusLabel: Record<string, string> = {
   cancelled: 'ملغي',
 }
 
-export const paymentStatusLabel: Record<string, string> = {
-  pending: 'بانتظار التحصيل',
-  awaiting_verification: 'بانتظار مراجعة التحويل',
-  paid: 'مدفوع',
-  rejected: 'مرفوض',
-  cancelled: 'ملغي',
+export function paymentPaidLabel(status: string | null): string {
+  return status === 'paid' ? 'مدفوع' : 'غير مدفوع'
 }
 
 export const nextOrderStatus: Record<string, string[]> = {

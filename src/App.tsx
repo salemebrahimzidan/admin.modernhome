@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AdminGate, AuthProvider } from './auth'
 import Shell from './components/Shell'
 import Categories from './pages/Categories'
@@ -7,7 +7,6 @@ import Inventory from './pages/Inventory'
 import Login from './pages/Login'
 import OrderPage from './pages/OrderPage'
 import Orders from './pages/Orders'
-import Payments from './pages/Payments'
 import ProductEditor from './pages/ProductEditor'
 import Products from './pages/Products'
 
@@ -26,7 +25,7 @@ export default function App() {
               <Route path="inventory" element={<Inventory />} />
               <Route path="orders" element={<Orders />} />
               <Route path="orders/:id" element={<OrderPage />} />
-              <Route path="payments" element={<Payments />} />
+              <Route path="payments" element={<Navigate to="/orders" replace />} />
             </Route>
           </Route>
         </Routes>
