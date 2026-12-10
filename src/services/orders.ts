@@ -168,16 +168,35 @@ function orderDeleteError(error: { message: string; code?: string }): Error {
   return new Error(message || 'تعذر حذف الطلب')
 }
 
-export async function reviewPayment(
-  orderId: string,
-  status: 'paid' | 'rejected',
-  customerMessage: string,
-): Promise<void> {
+export async function setOrderPaid(orderId: string, paid: boolean): Promise<void> {
   const { error } = await supabase.rpc('admin_review_payment', {
     p_order_id: orderId,
-    p_status: status,
-    p_customer_message: customerMessage,
+    p_status: paid ? 'paid' : 'rejected',
+    p_customer_message: '',
     p_internal_note: '',
   })
-  if (error) throw error
+  if (error) throw paymentReviewError(error)
+}
+
+function paymentReviewError(error: { message: string }): Error {
+  const message = error.message
+  if (message.includes('ADMIN_REQUIRED') || message.toLowerCase().includes('permission denied')) {
+    return new Error('تغيير حالة الدفع غير مسموح لهذا الحساب.')
+  }
+  if (message.includes('PAYMENT_PROOF_REQUIRED')) {
+    return new Error('لا يمكن تعليم الطلب مدفوعاً قبل تسجيل رقم المحفظة ورقم العملية.')
+  }
+  if (message.includes('ORDER_CANCELLED')) {
+    return new Error('لا يمكن تعليم طلب ملغي كمدفوع.')
+  }
+  if (message.includes('PAYMENT_NOT_FOUND')) {
+    return new Error('لا توجد عملية دفع لهذا الطلب.')
+  }
+  if (message.includes('ORDER_NOT_FOUND')) {
+    return new Error('الطلب غير موجود.')
+  }
+  if (message.includes('INVALID_PAYMENT_TRANSITION')) {
+    return new Error('لا يمكن تغيير حالة الدفع الآن.')
+  }
+  return new Error(message || 'تعذر تحديث حالة الدفع')
 }

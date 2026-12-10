@@ -1,11 +1,4 @@
-import {
-  BadgeCheck,
-  Folders,
-  LayoutDashboard,
-  Package,
-  ShoppingBag,
-  Warehouse,
-} from 'lucide-react'
+import { Folders, LayoutDashboard, Package, ShoppingBag, Warehouse } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { useAuth } from '../auth'
@@ -16,7 +9,6 @@ const links = [
   { to: '/products', label: 'المنتجات', icon: Package, end: false },
   { to: '/inventory', label: 'المخزون', icon: Warehouse, end: false },
   { to: '/orders', label: 'الطلبات', icon: ShoppingBag, end: false },
-  { to: '/payments', label: 'المدفوعات', icon: BadgeCheck, end: false },
 ]
 
 export function AppFrame({
@@ -35,7 +27,7 @@ export function AppFrame({
           <p className="text-lg font-semibold tracking-tight">Modern Home</p>
           <p className="text-xs text-white/60">لوحة إدارة المتجر</p>
         </div>
-        <nav className="grid grid-cols-6 gap-1 px-3 pb-3 md:block md:min-h-0 md:flex-1 md:space-y-1 md:overflow-y-auto md:px-3 md:pb-0">
+        <nav className="grid grid-cols-5 gap-1 px-3 pb-3 md:block md:min-h-0 md:flex-1 md:space-y-1 md:overflow-y-auto md:px-3 md:pb-0">
           {links.map((link) => (
             <NavLink
               key={link.to}

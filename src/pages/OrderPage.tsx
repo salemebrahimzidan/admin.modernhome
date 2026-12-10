@@ -19,9 +19,9 @@ import {
   X,
 } from 'lucide-react'
 import { BlockSkeleton, ConfirmPopup, Notice, Popup, TextInput } from '../components/ui'
-import { errorText, money, nextOrderStatus, orderStatusLabel, paymentStatusLabel, whenEnglish } from '../lib/text'
+import { errorText, money, nextOrderStatus, orderStatusLabel, paymentPaidLabel, whenEnglish } from '../lib/text'
 import { fetchProducts } from '../services/catalog'
-import { deleteOrder, fetchOrders, reviewPayment, updateOrderStatus, type AdminOrder } from '../services/orders'
+import { deleteOrder, fetchOrders, setOrderPaid, updateOrderStatus, type AdminOrder } from '../services/orders'
 
 const flow = ['pending', 'confirmed', 'preparing', 'out_for_delivery', 'delivered'] as const
 
@@ -162,7 +162,6 @@ export default function OrderPage() {
 
   const choices = nextOrderStatus[order.status] ?? []
   const selectedStatus = choices.includes(statusChoice) ? statusChoice : (choices[0] ?? '')
-  const canReview = order.paymentStatus === 'pending' || order.paymentStatus === 'awaiting_verification'
   const isCod = order.paymentMethod === 'cod'
   const itemsTotal = order.items.reduce((sum, item) => sum + item.lineTotal, 0)
   const delivery = Math.max(0, order.total - itemsTotal)
@@ -304,59 +303,58 @@ export default function OrderPage() {
                 )
               }
             />
-            {isCod ? (
-              <Row
-                label="حالة الدفع"
-                value={
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${
-                      paid ? 'bg-[#ecfdf3] text-[#16a34a]' : 'bg-[#fff7ed] text-[#b45309]'
-                    }`}
-                  >
-                    {paid ? <Check size={12} /> : null}
-                    {paid ? 'تم التحصيل عند التسليم' : 'يُحصّل عند التسليم'}
-                  </span>
-                }
-              />
-            ) : (
+            {isCod ? null : (
               <>
                 <Row label="رقم المحفظة" value={<span dir="ltr">{order.senderPhone || '—'}</span>} />
                 <Row label="رقم العملية" value={<span dir="ltr">{order.transferReference || '—'}</span>} />
-                <Row
-                  label="حالة الدفع"
-                  value={
-                    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${paymentTone(order.paymentStatus)}`}>
-                      {paid ? <Check size={12} /> : null}
-                      {order.paymentStatus ? paymentStatusLabel[order.paymentStatus] : '—'}
-                    </span>
-                  }
-                />
               </>
             )}
+            <Row
+              label="حالة الدفع"
+              value={
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${
+                    paid ? 'bg-[#ecfdf3] text-[#16a34a]' : 'bg-[#fff7ed] text-[#b45309]'
+                  }`}
+                >
+                  {paid ? <Check size={12} /> : null}
+                  {paymentPaidLabel(order.paymentStatus)}
+                </span>
+              }
+            />
           </dl>
-          {canReview ? (
-            <div className="no-print mt-4 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#e11d48] px-2 py-2 text-xs font-medium text-white hover:bg-[#be123c] disabled:opacity-50"
-                onClick={() => void run(() => reviewPayment(order.id, 'rejected', message))}
-              >
-                <X size={14} />
-                رفض الدفع
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#16a34a] px-2 py-2 text-xs font-medium text-white hover:bg-[#15803d] disabled:opacity-50"
-                onClick={() => void run(() => reviewPayment(order.id, 'paid', message))}
-              >
-                <Check size={14} />
-                تأكيد الدفع
-              </button>
-            </div>
-          ) : null}
-          {canReview ? <div className="no-print mt-3"><Notice error={error} message={notice} /></div> : null}
+          <div className="no-print mt-4 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={busy || !paid}
+              aria-pressed={!paid}
+              className={`inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-medium ${
+                paid
+                  ? 'border border-[#e7ebf0] bg-white text-[#344054] hover:bg-[#f8fafc]'
+                  : 'bg-[#fff7ed] text-[#b45309] ring-1 ring-[#fdba74]'
+              } ${busy ? 'opacity-60' : ''}`}
+              onClick={() => void run(() => setOrderPaid(order.id, false))}
+            >
+              غير مدفوع
+            </button>
+            <button
+              type="button"
+              disabled={busy || paid}
+              aria-pressed={paid}
+              className={`inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-medium ${
+                paid
+                  ? 'bg-[#16a34a] text-white'
+                  : 'border border-[#e7ebf0] bg-white text-[#344054] hover:bg-[#f8fafc]'
+              } ${busy ? 'opacity-60' : ''}`}
+              onClick={() => void run(() => setOrderPaid(order.id, true))}
+            >
+              {paid ? <Check size={14} /> : null}
+              مدفوع
+            </button>
+          </div>
+          <div className="no-print mt-3">
+            <Notice error={error} message={notice} />
+          </div>
         </div>
       </div>
       <div className="mt-4">
@@ -490,7 +488,7 @@ export default function OrderPage() {
                 <Send size={15} />
                 إرسال التحديث
               </button>
-              {canReview ? null : <Notice error={error} message={notice} />}
+              <Notice error={error} message={notice} />
             </div>
           ) : null}
           {history.length === 0 ? (
@@ -591,9 +589,3 @@ function Row({ label, value }: { label: string; value: ReactNode }) {
   )
 }
 
-function paymentTone(status: string | null): string {
-  if (status === 'paid') return 'bg-[#ecfdf3] text-[#16a34a]'
-  if (status === 'pending' || status === 'awaiting_verification') return 'bg-[#fff7ed] text-[#b45309]'
-  if (status === 'rejected' || status === 'cancelled') return 'bg-[#f3f5f8] text-[#667085]'
-  return 'bg-[#eef2f6] text-[#344054]'
-}
