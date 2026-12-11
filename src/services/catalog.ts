@@ -1,6 +1,16 @@
 import { supabase } from '../lib/supabase'
 import { isStoragePath, PRODUCT_IMAGE_BUCKET, signPaths, type GalleryImage } from './images'
 
+/** Drop large admin padding spaces so descriptions don't get truncated on the storefront. */
+function normalizeDescription(text: string): string {
+  return text
+    .replace(/\r\n/g, '\n')
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
 export interface AdminCategory {
   id: string
   slug: string
@@ -248,8 +258,8 @@ export async function createProduct(input: {
       slug: input.slug,
       name_ar: input.nameAr.trim(),
       name_en: input.nameEn.trim(),
-      description_ar: input.descriptionAr.trim(),
-      description_en: input.descriptionEn.trim(),
+      description_ar: normalizeDescription(input.descriptionAr),
+      description_en: normalizeDescription(input.descriptionEn),
       price_egp: input.price,
       compare_at_price_egp: input.compareAt,
       is_visible: input.visible,
@@ -319,8 +329,8 @@ export async function updateProduct(
       slug: input.slug,
       name_ar: input.nameAr.trim(),
       name_en: input.nameEn.trim(),
-      description_ar: input.descriptionAr.trim(),
-      description_en: input.descriptionEn.trim(),
+      description_ar: normalizeDescription(input.descriptionAr),
+      description_en: normalizeDescription(input.descriptionEn),
       price_egp: input.price,
       compare_at_price_egp: input.compareAt,
       is_visible: input.visible,
