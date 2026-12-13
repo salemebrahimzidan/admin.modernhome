@@ -1,5 +1,5 @@
-import { ChevronDown } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button, Notice, Popup, Select, TableSkeleton, TextInput } from '../components/ui'
 import { errorText } from '../lib/text'
 import {
@@ -19,6 +19,9 @@ export default function Inventory() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [creating, setCreating] = useState(false)
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(8)
+  const sectionRef = useRef<HTMLElement>(null)
 
   async function load() {
     setProducts(await fetchProducts())
@@ -33,6 +36,35 @@ export default function Inventory() {
   const units = rows.reduce((sum, variant) => sum + variant.stock, 0)
   const lowCount = rows.filter((variant) => variant.stock <= LOW_STOCK).length
 
+  useEffect(() => {
+    if (!listed.length) return
+    const list = listed
+    function measure() {
+      const section = sectionRef.current
+      if (!section) return
+      const naturalTop = section.getBoundingClientRect().top + window.scrollY
+      const available = window.innerHeight - naturalTop - 24
+      const rowHeight = section.querySelector('button[aria-expanded]')?.getBoundingClientRect().height || 48
+      const headHeight = section.querySelector('[data-stock-summary]')?.getBoundingClientRect().height || 44
+      const fit = Math.max(5, Math.floor((available - headHeight) / rowHeight))
+      const nextSize =
+        list.length > fit ? Math.max(5, Math.floor((available - headHeight - 56) / rowHeight)) : list.length
+      setPageSize((current) => (current === nextSize ? current : nextSize))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [products])
+
+  const pageCount = Math.max(1, Math.ceil(listed.length / pageSize))
+  const safePage = Math.min(page, pageCount - 1)
+  const visible = listed.slice(safePage * pageSize, safePage * pageSize + pageSize)
+
+  function goTo(next: number) {
+    setPage(next)
+    sectionRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }
+
   return (
     <div className="w-full">
       <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
@@ -46,14 +78,17 @@ export default function Inventory() {
       </header>
       <Notice error={error} message={message} />
 
-      <section className="overflow-hidden rounded-2xl border border-[#e7ebf0] bg-white shadow-sm">
+      <section ref={sectionRef} className="overflow-hidden rounded-2xl border border-[#e7ebf0] bg-white shadow-sm">
         {products === null ? (
           <TableSkeleton />
         ) : listed.length === 0 ? (
           <p className="px-4 py-6 text-sm text-[#667085]">لا توجد متغيرات بعد.</p>
         ) : (
           <>
-            <div className="flex flex-wrap gap-x-5 gap-y-1 border-b border-[#eef2f6] px-4 py-3 text-sm text-[#667085]">
+            <div
+              data-stock-summary
+              className="flex flex-wrap gap-x-5 gap-y-1 border-b border-[#eef2f6] px-4 py-3 text-sm text-[#667085]"
+            >
               <span>
                 <b className="font-semibold text-[#121826]">{rows.length}</b> متغير
               </span>
@@ -65,10 +100,50 @@ export default function Inventory() {
               </span>
             </div>
             <div className="divide-y divide-[#eef2f6]">
-              {listed.map((product) => (
+              {visible.map((product) => (
                 <ProductStock key={product.id} product={product} onSaved={load} />
               ))}
             </div>
+            {pageCount > 1 ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eef2f6] px-4 py-3">
+                <p className="text-xs text-[#667085]">
+                  {safePage * pageSize + 1}–{Math.min(listed.length, (safePage + 1) * pageSize)} من {listed.length}
+                </p>
+                <div className="flex items-center gap-1">
+                  <Button
+                    tone="ghost"
+                    className="inline-flex items-center gap-1"
+                    disabled={safePage === 0}
+                    onClick={() => goTo(safePage - 1)}
+                  >
+                    <ChevronRight size={16} />
+                    السابق
+                  </Button>
+                  {Array.from({ length: pageCount }, (_, index) => (
+                    <button
+                      key={index}
+                      type="button"
+                      aria-current={index === safePage ? 'page' : undefined}
+                      className={`grid size-8 place-items-center rounded-lg text-sm ${
+                        index === safePage ? 'bg-[#0f766e] text-white' : 'text-[#344054] hover:bg-[#f3f5f8]'
+                      }`}
+                      onClick={() => goTo(index)}
+                    >
+                      {index + 1}
+                    </button>
+                  ))}
+                  <Button
+                    tone="ghost"
+                    className="inline-flex items-center gap-1"
+                    disabled={safePage >= pageCount - 1}
+                    onClick={() => goTo(safePage + 1)}
+                  >
+                    التالي
+                    <ChevronLeft size={16} />
+                  </Button>
+                </div>
+              </div>
+            ) : null}
           </>
         )}
       </section>
