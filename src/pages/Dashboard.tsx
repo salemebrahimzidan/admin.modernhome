@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Banknote, Boxes, Check, ClipboardList, Eye, Package, Settings, Trash2, TriangleAlert, Truck, X, type LucideIcon } from 'lucide-react'
+import { Banknote, Boxes, Check, ChevronLeft, ChevronRight, ClipboardList, Eye, Package, Settings, Trash2, TriangleAlert, Truck, X, type LucideIcon } from 'lucide-react'
 import { passwordConfirmError, useAuth } from '../auth'
-import { ActionIcon, ConfirmPopup, Skeleton, TableSkeleton } from '../components/ui'
+import { ActionIcon, Button, ConfirmPopup, Skeleton, TableSkeleton } from '../components/ui'
 import { errorText, money, orderStatusLabel, paymentPaidLabel, whenEnglish } from '../lib/text'
 import { fetchProducts, type AdminProduct } from '../services/catalog'
 import { deleteOrder, fetchOrders, type AdminOrder } from '../services/orders'
@@ -322,10 +322,83 @@ function orderTone(status: string): string {
 }
 
 export function OrderTable({ orders, onDeleted }: { orders: AdminOrder[]; onDeleted?: () => void }) {
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(8)
+  const sectionRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    if (!orders.length) return
+    const list = orders
+    function measure() {
+      const section = sectionRef.current
+      if (!section) return
+      const naturalTop = section.getBoundingClientRect().top + window.scrollY
+      const available = window.innerHeight - naturalTop - 24
+      const rowHeight = section.querySelector('tbody tr')?.getBoundingClientRect().height || 64
+      const headHeight = section.querySelector('thead')?.getBoundingClientRect().height || 44
+      const fit = Math.max(5, Math.floor((available - headHeight) / rowHeight))
+      const nextSize =
+        list.length > fit ? Math.max(5, Math.floor((available - headHeight - 56) / rowHeight)) : list.length
+      setPageSize((current) => (current === nextSize ? current : nextSize))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [orders])
+
+  const pageCount = Math.max(1, Math.ceil(orders.length / pageSize))
+  const safePage = Math.min(page, pageCount - 1)
+  const visible = orders.slice(safePage * pageSize, safePage * pageSize + pageSize)
+
+  function goTo(next: number) {
+    setPage(next)
+    sectionRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }
+
   return (
-    <div className="overflow-hidden rounded-2xl border border-[#e7ebf0] bg-white shadow-sm">
-      <OrdersTable orders={orders} onDeleted={onDeleted} />
-    </div>
+    <section ref={sectionRef} className="overflow-hidden rounded-2xl border border-[#e7ebf0] bg-white shadow-sm">
+      <OrdersTable orders={visible} onDeleted={onDeleted} />
+      {pageCount > 1 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eef2f6] px-4 py-3">
+          <p className="text-xs text-[#667085]">
+            {safePage * pageSize + 1}–{Math.min(orders.length, (safePage + 1) * pageSize)} من {orders.length}
+          </p>
+          <div className="flex items-center gap-1">
+            <Button
+              tone="ghost"
+              className="inline-flex items-center gap-1"
+              disabled={safePage === 0}
+              onClick={() => goTo(safePage - 1)}
+            >
+              <ChevronRight size={16} />
+              السابق
+            </Button>
+            {Array.from({ length: pageCount }, (_, index) => (
+              <button
+                key={index}
+                type="button"
+                aria-current={index === safePage ? 'page' : undefined}
+                className={`grid size-8 place-items-center rounded-lg text-sm ${
+                  index === safePage ? 'bg-[#0f766e] text-white' : 'text-[#344054] hover:bg-[#f3f5f8]'
+                }`}
+                onClick={() => goTo(index)}
+              >
+                {index + 1}
+              </button>
+            ))}
+            <Button
+              tone="ghost"
+              className="inline-flex items-center gap-1"
+              disabled={safePage >= pageCount - 1}
+              onClick={() => goTo(safePage + 1)}
+            >
+              التالي
+              <ChevronLeft size={16} />
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </section>
   )
 }
 

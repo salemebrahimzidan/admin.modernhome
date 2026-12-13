@@ -1,5 +1,5 @@
-import { Pencil, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ChevronLeft, ChevronRight, Pencil, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ActionIcon, Button, ConfirmPopup, Notice, TableSkeleton } from '../components/ui'
 import { errorText, money } from '../lib/text'
@@ -17,6 +17,9 @@ export default function Products() {
   const [products, setProducts] = useState<AdminProduct[] | null>(null)
   const [categories, setCategories] = useState<AdminCategory[]>([])
   const [error, setError] = useState('')
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(8)
+  const sectionRef = useRef<HTMLElement>(null)
 
   async function load() {
     const [nextProducts, nextCategories] = await Promise.all([fetchProducts(), fetchCategories()])
@@ -27,6 +30,35 @@ export default function Products() {
   useEffect(() => {
     void load().catch((cause: unknown) => setError(errorText(cause)))
   }, [])
+
+  useEffect(() => {
+    if (!products?.length) return
+    const list = products
+    function measure() {
+      const section = sectionRef.current
+      if (!section) return
+      const naturalTop = section.getBoundingClientRect().top + window.scrollY
+      const available = window.innerHeight - naturalTop - 24
+      const rowHeight = section.querySelector('tbody tr')?.getBoundingClientRect().height || 56
+      const headHeight = section.querySelector('thead')?.getBoundingClientRect().height || 44
+      const fit = Math.max(5, Math.floor((available - headHeight) / rowHeight))
+      const nextSize =
+        list.length > fit ? Math.max(5, Math.floor((available - headHeight - 56) / rowHeight)) : list.length
+      setPageSize((current) => (current === nextSize ? current : nextSize))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [products])
+
+  const pageCount = products ? Math.max(1, Math.ceil(products.length / pageSize)) : 1
+  const safePage = Math.min(page, pageCount - 1)
+  const visible = products?.slice(safePage * pageSize, safePage * pageSize + pageSize) ?? []
+
+  function goTo(next: number) {
+    setPage(next)
+    sectionRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }
 
   return (
     <div className="w-full">
@@ -41,36 +73,78 @@ export default function Products() {
       </header>
       {error ? <Notice error={error} /> : null}
 
-      <section className="overflow-hidden rounded-2xl border border-[#e7ebf0] bg-white shadow-sm">
+      <section ref={sectionRef} className="overflow-hidden rounded-2xl border border-[#e7ebf0] bg-white shadow-sm">
         {products === null ? (
           <TableSkeleton />
         ) : products.length === 0 ? (
           <p className="px-4 py-6 text-sm text-[#667085]">لا توجد منتجات بعد.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] border-collapse text-sm">
-              <thead>
-                <tr className="bg-[#f3f5f8] text-right text-xs text-[#667085]">
-                  <th className="px-4 py-3 font-medium">المنتج</th>
-                  <th className="px-4 py-3 font-medium">السعر</th>
-                  <th className="px-4 py-3 font-medium">المتغيرات</th>
-                  <th className="px-4 py-3 font-medium">الظهور</th>
-                  <th className="px-4 py-3 font-medium">إجراء</th>
-                </tr>
-              </thead>
-              <tbody>
-                {products.map((product, index) => (
-                  <ProductRow
-                    key={product.id}
-                    product={product}
-                    striped={index % 2 === 1}
-                    onEdit={() => navigate(`/products/${product.id}`)}
-                    onSaved={load}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px] border-collapse text-sm">
+                <thead>
+                  <tr className="bg-[#f3f5f8] text-right text-xs text-[#667085]">
+                    <th className="px-4 py-3 font-medium">المنتج</th>
+                    <th className="px-4 py-3 font-medium">السعر</th>
+                    <th className="px-4 py-3 font-medium">المتغيرات</th>
+                    <th className="px-4 py-3 font-medium">الظهور</th>
+                    <th className="px-4 py-3 font-medium">إجراء</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((product, index) => (
+                    <ProductRow
+                      key={product.id}
+                      product={product}
+                      striped={index % 2 === 1}
+                      onEdit={() => navigate(`/products/${product.id}`)}
+                      onSaved={load}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {pageCount > 1 ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eef2f6] px-4 py-3">
+                <p className="text-xs text-[#667085]">
+                  {safePage * pageSize + 1}–{Math.min(products.length, (safePage + 1) * pageSize)} من {products.length}
+                </p>
+                <div className="flex items-center gap-1">
+                  <Button
+                    tone="ghost"
+                    className="inline-flex items-center gap-1"
+                    disabled={safePage === 0}
+                    onClick={() => goTo(safePage - 1)}
+                  >
+                    <ChevronRight size={16} />
+                    السابق
+                  </Button>
+                  {Array.from({ length: pageCount }, (_, index) => (
+                    <button
+                      key={index}
+                      type="button"
+                      aria-current={index === safePage ? 'page' : undefined}
+                      className={`grid size-8 place-items-center rounded-lg text-sm ${
+                        index === safePage ? 'bg-[#0f766e] text-white' : 'text-[#344054] hover:bg-[#f3f5f8]'
+                      }`}
+                      onClick={() => goTo(index)}
+                    >
+                      {index + 1}
+                    </button>
+                  ))}
+                  <Button
+                    tone="ghost"
+                    className="inline-flex items-center gap-1"
+                    disabled={safePage >= pageCount - 1}
+                    onClick={() => goTo(safePage + 1)}
+                  >
+                    التالي
+                    <ChevronLeft size={16} />
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+          </>
         )}
       </section>
     </div>
